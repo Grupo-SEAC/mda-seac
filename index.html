@@ -87,6 +87,7 @@ html.dark .mda-card { background: #1e293b; border-color: #1e3a5f; }
 .mda-field { margin-bottom: 18px; }
 .mda-field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--mda-ink); }
 .mda-field .req { color: var(--error); }
+.mda-field .opt { color: var(--mda-ink-soft); font-weight: 400; }
 .mda-field input, .mda-field select, .mda-field textarea {
   width: 100%; padding: 11px 14px; font-family: 'Poppins', sans-serif; font-size: 14px;
   background: #fff; color: #1a1a1a; border: 1.5px solid var(--mda-line);
@@ -246,9 +247,9 @@ html.dark .mda-previo { background: #1e293b; border-color: #1e3a5f; }
       </div>
 
       <div class="mda-field">
-        <label for="causa">Causa <span class="req" id="causaReq" hidden>*</span></label>
+        <label for="causa">Causa <span class="opt">(opcional)</span></label>
         <select id="causa"></select>
-        <div class="mda-hint">Qué era realmente el problema, no lo que dijo el cliente. Si no lo pudiste averiguar, elegí <b>Sin causa identificada</b>. Obligatoria cuando el ticket se cierra.</div>
+        <div class="mda-hint">Qué era realmente el problema, no lo que dijo el cliente. Es opcional: cargala solo si la sabés.</div>
       </div>
 
       <div class="mda-row">
@@ -424,7 +425,7 @@ const MOTIVOS = {
   'Billetera Resimple': ['Transferencia no acreditada en la billetera','No puede ingresar a la billetera','No puede transferir o retirar fondos','Alta, baja o datos de la billetera','Transferencia enviada por error'],
   'Estado del servicio': ['Consulta si un servicio o el sistema está caído','Horarios y feriados'],
   'Cobro con débito, tarjeta y QR': ['Posnet de débito no responde o da error','No puede cobrar con QR','Pago con QR no acreditado','Cobro con tarjeta no acreditado o duplicado'],
-  'SUBE y recargas': ['No puede cargar SUBE','Pide cambio de purse, límite o cupo','No puede hacer una recarga de celular','Recarga no acreditada'],
+  'SUBE y recargas': ['No puede cargar SUBE','Pide cambio de purse, límite o cupo','Instalación, asignación o validación de LG','No puede hacer una recarga de celular','Recarga no acreditada'],
   'Otros': ['Seguimiento de un reclamo','Otro'],
 };
 
@@ -812,15 +813,15 @@ function pintarPrevio() {
 
 ['solucion','grupo'].forEach(id => $(id).addEventListener('change', pintarPrevio));
 
-// La causa es obligatoria solo si el ticket se crea cerrado. Si queda abierto,
-// se completa en Zammad al cerrarlo (ahi la exige un Core Workflow).
-function causaObligatoria() { return plan().estado === 'closed'; }
-function pintarCausa() {
-  $('causaReq').hidden = !causaObligatoria();
-  $('respuestaReq').hidden = !causaObligatoria();
+// La respuesta aplicada es obligatoria solo si el ticket se crea cerrado. Si queda
+// abierto, se completa en Zammad al cerrarlo (ahi la exige un Core Workflow).
+// La causa es opcional desde el 01/12/2026 (en Zammad tampoco se exige al cerrar).
+function cierreAhora() { return plan().estado === 'closed'; }
+function pintarRespuesta() {
+  $('respuestaReq').hidden = !cierreAhora();
   validar();
 }
-$('solucion').addEventListener('change', pintarCausa);
+$('solucion').addEventListener('change', pintarRespuesta);
 $('causa').addEventListener('change', validar);
 
 // Respuesta aplicada: si la Resolucion esta vacia, la completa con la tipica de
@@ -861,8 +862,7 @@ function faltantes() {
   if (!$('errorProblema').value.trim())   f.push('el error o problema');
   if (!$('personaContacto').value.trim()) f.push('la persona de contacto');
   if (!$('titulo').value.trim())     f.push('el título');
-  if (causaObligatoria() && !$('causa').value) f.push('la causa');
-  if (causaObligatoria() && !$('respuesta').value) f.push('la respuesta aplicada');
+  if (cierreAhora() && !$('respuesta').value) f.push('la respuesta aplicada');
   // Correo obligatorio en PDV identificados, salvo que el cliente no tenga (queda a nombre del PDV).
   const conCorreo = !$('sinCorreo').checked;
   if (pdv && pdvIdentificado(pdv) && conCorreo && !$('emailContacto').value.trim())
@@ -1025,7 +1025,6 @@ function limpiarFormulario() {
   $('sinCorreo').checked = false; $('emailContacto').disabled = false; $('emailContacto').placeholder = 'nombre@dominio.com'; delete $('emailContacto').dataset.previo;
   $('bloqueContacto').hidden = false;
   ['grupo','producto','solucion','causa','respuesta','motivoCat'].forEach(id => $(id).selectedIndex = 0);
-  $('causaReq').hidden = true;
   $('respuestaReq').hidden = true;
   opciones($('motivoSub'), [], '— Subcategoría —');
   $('motivoSub').disabled = true;
