@@ -548,6 +548,17 @@ async function buscar(texto) {
   }
 }
 
+// Comercio de la billetera Resimple: organizacion sin PDV, se identifica por CUIT
+// (en nombre_fantasia) y por id_comercio_resimple.
+function esComercioRS(o) { return !!(o && o.id_comercio_resimple); }
+function cuitConGuiones(c) {
+  const d = String(c || '').replace(/\D/g, '');
+  return d.length === 11 ? d.slice(0, 2) + '-' + d.slice(2, 10) + '-' + d.slice(10) : String(c || '');
+}
+function etiquetaPdv(o) {
+  return esComercioRS(o) ? 'Billetera · CUIT ' + cuitConGuiones(o.nombre_fantasia) : 'PDV ' + (o.numero_pdv ?? '—');
+}
+
 function pintarResultados(lista) {
   if (!lista.length) {
     $('resultados').innerHTML = '<div class="mda-empty">Sin resultados.</div>';
@@ -558,7 +569,7 @@ function pintarResultados(lista) {
     const div = document.createElement('div');
     div.className = 'mda-result animate-fade';
     div.innerHTML =
-      '<div class="pdv">' + (o.numero_pdv ?? '—') + '</div>' +
+      '<div class="pdv">' + escapar(esComercioRS(o) ? etiquetaPdv(o) : (o.numero_pdv ?? '—')) + '</div>' +
       '<div class="razon">' + escapar(o.razon_social || o.nombre_fantasia || '') + '</div>' +
       '<div class="dir">' + escapar([o.direccion, o.altura, o.localidad, o.provincia].filter(Boolean).join(' ')) + '</div>';
     div.addEventListener('click', () => elegir(o));
@@ -597,7 +608,7 @@ const CAMPOS_PDV = [
   ]],
   ['QR y billetera', [
     ['qr', 'QR'], ['qr_max', 'QR MAX'], ['qr_max_modo', 'Modo QR MAX'],
-    ['cvu_alias', 'CVU / alias'],
+    ['cvu_alias', 'CVU / alias'], ['id_comercio_resimple', 'Nº de comercio en la billetera'],
   ]],
   ['Equipamiento', [
     ['pos', 'POS'], ['pos_payway', 'POS Payway'], ['pinpad', 'Pinpad'],
@@ -665,7 +676,7 @@ function elegir(o) {
 
   $('pdvElegido').innerHTML =
     '<div class="mda-result mda-selected animate-fade">' +
-      '<div class="pdv">PDV ' + escapar(o.numero_pdv ?? '—') + '</div>' +
+      '<div class="pdv">' + escapar(etiquetaPdv(o)) + '</div>' +
       '<div class="razon">' + escapar(o.razon_social || o.nombre_fantasia || '') + '</div>' +
       '<div class="dir">' + escapar([o.direccion, o.altura, o.localidad, o.provincia].filter(Boolean).join(' ')) + '</div>' +
       (badges ? '<div class="mda-badges">' + badges + '</div>' : '') +
@@ -737,7 +748,7 @@ function autoTitulo() {
   if (tituloTocado) return;
   const sub = $('motivoSub').value || $('motivoCat').value;
   if (!pdv && !sub) { $('titulo').value = ''; return; }
-  const p = pdv ? 'PDV ' + (pdv.numero_pdv ?? '') : '';
+  const p = !pdv ? '' : esComercioRS(pdv) ? 'CUIT ' + cuitConGuiones(pdv.nombre_fantasia) : 'PDV ' + (pdv.numero_pdv ?? '');
   $('titulo').value = [p, sub].filter(Boolean).join(' - ');
 }
 
@@ -884,8 +895,9 @@ function validar() {
 $('btnCrear').addEventListener('click', crear);
 
 // El PDV "no identificado" es una organizacion generica: no se le guarda contacto.
+// Los comercios de la billetera no tienen numero_pdv, pero estan identificados.
 function pdvIdentificado(o) {
-  return !!(o && o.organization_id && o.numero_pdv &&
+  return !!(o && o.organization_id && (o.numero_pdv || esComercioRS(o)) &&
     !/no identificado/i.test([o.razon_social, o.nombre_fantasia].join(' ')));
 }
 
@@ -950,11 +962,14 @@ async function crear() {
   }
   // PDV sin contacto (las altas posteriores a la carga de agosto) y sin correo:
   // se usa el contacto generico del PDV, pdvNNN@pdv.seac.local, creandolo si no existe.
+  // En los comercios de la billetera es rsNNN@pdv.seac.local (NNN = id del comercio).
   if (!clienteId && pdvIdentificado(pdv)) {
+    const rs = esComercioRS(pdv);
+    const num = rs ? String(pdv.id_comercio_resimple) : String(pdv.numero_pdv);
     const rg = await resolverCliente({
       organization_id: pdv.organization_id,
-      email: 'pdv' + String(pdv.numero_pdv).replace(/\D/g, '') + '@pdv.seac.local',
-      nombre: String(pdv.numero_pdv) + ' ' + (pdv.razon_social || pdv.nombre_fantasia || ''),
+      email: (rs ? 'rs' : 'pdv') + num.replace(/\D/g, '') + '@pdv.seac.local',
+      nombre: (rs ? 'RS ' : '') + num + ' ' + (pdv.razon_social || pdv.nombre_fantasia || ''),
       telefono: '',
       agente: agenteActual(),
     });
